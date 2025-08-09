@@ -42,8 +42,7 @@ fn process_video_side_by_side(
     let original_height = cap.get(CAP_PROP_FRAME_HEIGHT)? as i32;
     let total_frames = cap.get(CAP_PROP_FRAME_COUNT)? as i32;
 
-    // Output video will be twice as wide to accommodate side-by-side frames
-    let output_width = original_width * 2;
+    let output_width = original_width;
     let output_height = original_height;
 
     println!("Input video: {original_width}x{original_height}, {fps} FPS, {total_frames} frames");
@@ -82,7 +81,7 @@ fn process_video_side_by_side(
         frame_count += 1;
 
         if frame_count % 10 == 0 {
-            dbg!(is_vim(&current_frame)?);
+            dbg!(is_code(&current_frame)?);
         }
 
         // Create side-by-side frame
@@ -115,22 +114,51 @@ fn create_side_by_side_frame(
     let height = current_frame.rows();
     let width = current_frame.cols();
 
-    // Define regions of interest for left and right sides
+    if is_code(&current_frame)? {
+        let source_roi = Rect::new(0, 0, (width * 67) / 100, height);
+        let target_roi = Rect::new(0, 0, width / 2, height);
+        let code_cropped = Mat::roi(current_frame, source_roi)?;
 
-    let roi = if is_vim(&current_frame)? {
-        Rect::new(0, 0, width, height)
+        let mut right_scaled = Mat::default();
+        imgproc::resize(
+            &code_cropped,
+            &mut right_scaled,
+            Size::new(width / 2, height),
+            0.0,
+            0.0,
+            imgproc::INTER_LINEAR,
+        )?;
+
+        let mut target_region = Mat::roi_mut(output_frame, target_roi)?;
+        right_scaled.copy_to(&mut target_region)?;
     } else {
-        Rect::new(width, 0, width, height)
+        let source_roi = Rect::new(0, 0, width, height);
+        let target_roi = Rect::new(width / 2, 0, width / 2, height);
+        let other_cropped = Mat::roi(current_frame, source_roi)?;
+
+        let mut right_scaled = Mat::default();
+        imgproc::resize(
+            &other_cropped,
+            &mut right_scaled,
+            Size::new(width / 2, height),
+            0.0,
+            0.0,
+            imgproc::INTER_LINEAR,
+        )?;
+
+
+        let mut target_region = Mat::roi_mut(output_frame, target_roi)?;
+        right_scaled.copy_to(&mut target_region)?;
     };
-    let mut target_region = Mat::roi_mut(output_frame, roi)?;
-    current_frame.copy_to(&mut target_region)?;
+    // let mut target_region = Mat::roi_mut(output_frame, roi)?;
+    // current_frame.copy_to(&mut target_region)?;
 
     // Add a vertical line separator (optional)
     let separator_color = opencv::core::Scalar::new(255.0, 255.0, 255.0, 0.0); // White line
     imgproc::line(
         output_frame,
-        opencv::core::Point::new(width, 0),
-        opencv::core::Point::new(width, height),
+        opencv::core::Point::new(width / 2, 0),
+        opencv::core::Point::new(width / 2, height),
         separator_color,
         2,
         imgproc::LINE_8,
@@ -172,7 +200,7 @@ fn create_side_by_side_frame(
     Ok(())
 }
 
-fn is_vim(frame: &Mat) -> Result<bool, Box<dyn std::error::Error>> {
+fn is_code(frame: &Mat) -> Result<bool, Box<dyn std::error::Error>> {
     let pixel = frame.at_2d::<opencv::core::Point3_<u8>>(0, 0)?;
 
     // OpenCV uses BGR format by default
