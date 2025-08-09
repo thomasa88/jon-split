@@ -91,7 +91,9 @@ fn process_video_side_by_side(
 
         if frame_count % 100 == 0 {
             println!(
-                "Processed {frame_count} frames. {:.2} frames/sec.",
+                "Processed {frame_count}/{total_frames} frames = {:.0} seconds ({:.2} %). {:.2} frames/sec.",
+                frame_count as f64 / fps,
+                frame_count as f64 / total_frames as f64,
                 frame_count as f64 / (Instant::now() - start).as_secs_f64()
             );
         }
