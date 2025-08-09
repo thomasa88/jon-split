@@ -216,7 +216,7 @@ fn is_code(frame: &Mat) -> Result<bool, Box<dyn std::error::Error>> {
     let g = pixel.y;
     let r = pixel.z;
 
-    // dbg!(b,g,r);
+    // dbg!(b, g, r);
 
-    Ok(r == 30 && g == 30 && b == 27)
+    Ok(r.abs_diff(30) <= 5 && g.abs_diff(30) <= 5 && b.abs_diff(27) <= 5)
 }
