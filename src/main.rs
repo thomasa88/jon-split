@@ -1,0 +1,199 @@
+use std::env;
+use opencv::{
+    core::{Mat, Rect, Size},
+    imgproc,
+    prelude::*,
+    videoio::{
+        CAP_PROP_FPS, CAP_PROP_FRAME_COUNT, CAP_PROP_FRAME_HEIGHT, CAP_PROP_FRAME_WIDTH,
+        VideoCapture, VideoWriter,
+    },
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = env::args().collect();
+
+    if args.len() != 3 {
+        println!("Usage: {} <input_video> <output_video>", args[0]);
+        return Ok(());
+    }
+
+    let input_path = &args[1];
+    let output_path = &args[2];
+
+    process_video_side_by_side(input_path, output_path)?;
+
+    Ok(())
+}
+
+fn process_video_side_by_side(
+    input_path: &str,
+    output_path: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    // Open input video
+    let mut cap = VideoCapture::from_file(input_path, opencv::videoio::CAP_ANY)?;
+
+    if !cap.is_opened()? {
+        return Err("Could not open input video".into());
+    }
+
+    // Get video properties
+    let fps = cap.get(CAP_PROP_FPS)?;
+    let original_width = cap.get(CAP_PROP_FRAME_WIDTH)? as i32;
+    let original_height = cap.get(CAP_PROP_FRAME_HEIGHT)? as i32;
+    let total_frames = cap.get(CAP_PROP_FRAME_COUNT)? as i32;
+
+    // Output video will be twice as wide to accommodate side-by-side frames
+    let output_width = original_width * 2;
+    let output_height = original_height;
+
+    println!("Input video: {original_width}x{original_height}, {fps} FPS, {total_frames} frames");
+    println!("Output video: {output_width}x{output_height} (side-by-side)");
+
+    // Create output video writer
+    let fourcc = VideoWriter::fourcc('m', 'p', '4', 'v')?;
+    let mut writer = VideoWriter::new(
+        output_path,
+        fourcc,
+        fps,
+        Size::new(output_width, output_height),
+        true,
+    )?;
+
+    if !writer.is_opened()? {
+        return Err("Could not open output video writer".into());
+    }
+
+    let mut current_frame = Mat::default();
+    let mut left_frame = Mat::default();
+    let mut right_frame = Mat::default();
+
+    let mut frame_count = 0;
+
+    println!("Processing frames...");
+
+    loop {
+        // Read next frame
+        let success = cap.read(&mut current_frame)?;
+
+        if !success || current_frame.empty() {
+            break;
+        }
+
+        frame_count += 1;
+
+        if frame_count % 10 == 0 {
+            dbg!(is_vim(&current_frame)?);
+        }
+
+        if is_vim(&current_frame)? {
+            // move instead of copying?
+            current_frame.copy_to(&mut left_frame)?;
+        } else {
+            current_frame.copy_to(&mut right_frame)?;
+        }
+
+        let mut combined_frame =
+            Mat::zeros(output_height, output_width, opencv::core::CV_8UC3)?.to_mat()?;
+
+        // Create side-by-side frame
+        create_side_by_side_frame(&left_frame, &right_frame, &mut combined_frame)?;
+
+        // Write combined frame to output
+        writer.write(&combined_frame)?;
+
+        // Progress indicator
+        if frame_count % 100 == 0 {
+            println!("Processed {frame_count} frames");
+        }
+    }
+
+    // Release resources
+    cap.release()?;
+    writer.release()?;
+
+    println!("Processing complete!");
+    println!("Total frames processed: {frame_count}");
+    println!("Output saved to: {output_path}");
+
+    Ok(())
+}
+
+fn create_side_by_side_frame(
+    left_frame: &Mat,
+    right_frame: &Mat,
+    output_frame: &mut Mat,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let height = left_frame.rows();
+    let width = left_frame.cols();
+
+    // Define regions of interest for left and right sides
+    let left_roi = Rect::new(0, 0, width, height);
+    let right_roi = Rect::new(width, 0, width, height);
+
+    // Copy left frame to left side of output
+    let mut left_region = Mat::roi_mut(output_frame, left_roi)?;
+    left_frame.copy_to(&mut left_region)?;
+
+    // Copy right frame to right side of output
+    let mut right_region = Mat::roi_mut(output_frame, right_roi)?;
+    right_frame.copy_to(&mut right_region)?;
+
+    // Add a vertical line separator (optional)
+    let separator_color = opencv::core::Scalar::new(255.0, 255.0, 255.0, 0.0); // White line
+    imgproc::line(
+        output_frame,
+        opencv::core::Point::new(width, 0),
+        opencv::core::Point::new(width, height),
+        separator_color,
+        2,
+        imgproc::LINE_8,
+        0,
+    )?;
+
+    // Add text labels (optional)
+    // let font = imgproc::FONT_HERSHEY_SIMPLEX;
+    // let font_scale = 1.0;
+    // let text_color = opencv::core::Scalar::new(255.0, 255.0, 255.0, 0.0); // White text
+    // let thickness = 2;
+
+    // Label for left side
+    // imgproc::put_text(
+    //     output_frame,
+    //     "CODE",
+    //     opencv::core::Point::new(10, 30),
+    //     font,
+    //     font_scale,
+    //     text_color,
+    //     thickness,
+    //     imgproc::LINE_8,
+    //     false,
+    // )?;
+
+    // Label for right side
+    // imgproc::put_text(
+    //     output_frame,
+    //     "OTHER",
+    //     opencv::core::Point::new(width + 10, 30),
+    //     font,
+    //     font_scale,
+    //     text_color,
+    //     thickness,
+    //     imgproc::LINE_8,
+    //     false,
+    // )?;
+
+    Ok(())
+}
+
+fn is_vim(frame: &Mat) -> Result<bool, Box<dyn std::error::Error>> {
+    let pixel = frame.at_2d::<opencv::core::Point3_<u8>>(0, 0)?;
+
+    // OpenCV uses BGR format by default
+    let b = pixel.x;
+    let g = pixel.y;
+    let r = pixel.z;
+
+    // dbg!(b,g,r);
+
+    Ok(r == 30 && g == 30 && b == 27)
+}
