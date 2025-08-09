@@ -9,6 +9,12 @@ use opencv::{
 };
 use std::env;
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum ContentType {
+    Code,
+    Other,
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
 
@@ -67,6 +73,7 @@ fn process_video_side_by_side(
         Mat::zeros(output_height, output_width, opencv::core::CV_8UC3)?.to_mat()?;
 
     let mut frame_count = 0;
+    let mut last_type = ContentType::Other;
 
     println!("Processing frames...");
 
@@ -85,7 +92,7 @@ fn process_video_side_by_side(
         }
 
         // Create side-by-side frame
-        create_side_by_side_frame(&current_frame, &mut combined_frame)?;
+        create_side_by_side_frame(&current_frame, &mut combined_frame, &mut last_type)?;
 
         // Write combined frame to output
         writer.write(&combined_frame)?;
@@ -110,11 +117,36 @@ fn process_video_side_by_side(
 fn create_side_by_side_frame(
     current_frame: &Mat,
     output_frame: &mut Mat,
+    last_type: &mut ContentType,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let height = current_frame.rows();
     let width = current_frame.cols();
 
-    if is_code(&current_frame)? {
+    if is_code(current_frame)? {
+        if *last_type != ContentType::Code {
+            // Squish "other" to the right half, so the content is still visible
+            // (but smaller)
+            println!("Squish doc right");
+            let prev_doc_roi = Rect::new(width * 33 / 100, 0, width * 67 / 100, height);
+            let prev_doc = Mat::roi(output_frame, prev_doc_roi)?;
+
+            let mut squished_doc = Mat::default();
+            imgproc::resize(
+                &prev_doc,
+                &mut squished_doc,
+                Size::new(width / 2, height),
+                0.0,
+                0.0,
+                imgproc::INTER_LINEAR,
+            )?;
+
+            let mut right_half =
+                Mat::roi_mut(output_frame, Rect::new(width / 2, 0, width / 2, height))?;
+            squished_doc.copy_to(&mut right_half)?;
+
+            *last_type = ContentType::Code;
+        }
+
         let source_roi = Rect::new(0, 0, (width * 67) / 100, height);
         let target_roi = Rect::new(0, 0, width / 2, height);
         let code_cropped = Mat::roi(current_frame, source_roi)?;
@@ -151,6 +183,8 @@ fn create_side_by_side_frame(
 
         let mut target_region = Mat::roi_mut(output_frame, target_roi)?;
         other_scaled.copy_to(&mut target_region)?;
+
+        *last_type = ContentType::Other;
     };
     // TODO: Store and squeeze doc side when code is shown
 
@@ -159,19 +193,6 @@ fn create_side_by_side_frame(
     let jon_in_region = Mat::roi(current_frame, jon_roi)?;
     let mut jon_out_region = Mat::roi_mut(output_frame, jon_roi)?;
     jon_in_region.copy_to(&mut jon_out_region)?;
-
-
-    // Add a vertical line separator (optional)
-    // let separator_color = opencv::core::Scalar::new(255.0, 255.0, 255.0, 0.0); // White line
-    // imgproc::line(
-    //     output_frame,
-    //     opencv::core::Point::new(width / 2, 0),
-    //     opencv::core::Point::new(width / 2, height),
-    //     separator_color,
-    //     2,
-    //     imgproc::LINE_8,
-    //     0,
-    // )?;
 
     // Add text labels (optional)
     // let font = imgproc::FONT_HERSHEY_SIMPLEX;
