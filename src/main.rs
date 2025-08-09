@@ -154,6 +154,13 @@ fn create_side_by_side_frame(
     };
     // TODO: Store and squeeze doc side when code is shown
 
+    // Grab Jon
+    let jon_roi = Rect::new(width - 400, 0, 400, 200);
+    let jon_in_region = Mat::roi(current_frame, jon_roi)?;
+    let mut jon_out_region = Mat::roi_mut(output_frame, jon_roi)?;
+    jon_in_region.copy_to(&mut jon_out_region)?;
+
+
     // Add a vertical line separator (optional)
     // let separator_color = opencv::core::Scalar::new(255.0, 255.0, 255.0, 0.0); // White line
     // imgproc::line(
