@@ -119,10 +119,10 @@ fn create_side_by_side_frame(
         let target_roi = Rect::new(0, 0, width / 2, height);
         let code_cropped = Mat::roi(current_frame, source_roi)?;
 
-        let mut right_scaled = Mat::default();
+        let mut code_scaled = Mat::default();
         imgproc::resize(
             &code_cropped,
-            &mut right_scaled,
+            &mut code_scaled,
             Size::new(width / 2, height),
             0.0,
             0.0,
@@ -130,40 +130,41 @@ fn create_side_by_side_frame(
         )?;
 
         let mut target_region = Mat::roi_mut(output_frame, target_roi)?;
-        right_scaled.copy_to(&mut target_region)?;
+        code_scaled.copy_to(&mut target_region)?;
     } else {
-        let source_roi = Rect::new(0, 0, width, height);
-        let target_roi = Rect::new(width / 2, 0, width / 2, height);
+        // The right-most part of "other" usually does not contain any information
+        let source_roi = Rect::new(0, 0, width * 75 / 100, height);
+        // Let the frame stretch in a bit onto the code, as the text otherwise gets
+        // very small
+        let target_roi = Rect::new(width * 33 / 100, 0, width * 67 / 100, height);
         let other_cropped = Mat::roi(current_frame, source_roi)?;
 
-        let mut right_scaled = Mat::default();
+        let mut other_scaled = Mat::default();
         imgproc::resize(
             &other_cropped,
-            &mut right_scaled,
-            Size::new(width / 2, height),
+            &mut other_scaled,
+            Size::new(width * 67 / 100, height),
             0.0,
             0.0,
             imgproc::INTER_LINEAR,
         )?;
 
-
         let mut target_region = Mat::roi_mut(output_frame, target_roi)?;
-        right_scaled.copy_to(&mut target_region)?;
+        other_scaled.copy_to(&mut target_region)?;
     };
-    // let mut target_region = Mat::roi_mut(output_frame, roi)?;
-    // current_frame.copy_to(&mut target_region)?;
+    // TODO: Store and squeeze doc side when code is shown
 
     // Add a vertical line separator (optional)
-    let separator_color = opencv::core::Scalar::new(255.0, 255.0, 255.0, 0.0); // White line
-    imgproc::line(
-        output_frame,
-        opencv::core::Point::new(width / 2, 0),
-        opencv::core::Point::new(width / 2, height),
-        separator_color,
-        2,
-        imgproc::LINE_8,
-        0,
-    )?;
+    // let separator_color = opencv::core::Scalar::new(255.0, 255.0, 255.0, 0.0); // White line
+    // imgproc::line(
+    //     output_frame,
+    //     opencv::core::Point::new(width / 2, 0),
+    //     opencv::core::Point::new(width / 2, height),
+    //     separator_color,
+    //     2,
+    //     imgproc::LINE_8,
+    //     0,
+    // )?;
 
     // Add text labels (optional)
     // let font = imgproc::FONT_HERSHEY_SIMPLEX;
