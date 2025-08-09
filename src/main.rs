@@ -1,4 +1,3 @@
-use std::env;
 use opencv::{
     core::{Mat, Rect, Size},
     imgproc,
@@ -8,6 +7,7 @@ use opencv::{
         VideoCapture, VideoWriter,
     },
 };
+use std::env;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
@@ -64,8 +64,8 @@ fn process_video_side_by_side(
     }
 
     let mut current_frame = Mat::default();
-    let mut left_frame = Mat::default();
-    let mut right_frame = Mat::default();
+    let mut combined_frame =
+        Mat::zeros(output_height, output_width, opencv::core::CV_8UC3)?.to_mat()?;
 
     let mut frame_count = 0;
 
@@ -85,18 +85,8 @@ fn process_video_side_by_side(
             dbg!(is_vim(&current_frame)?);
         }
 
-        if is_vim(&current_frame)? {
-            // move instead of copying?
-            current_frame.copy_to(&mut left_frame)?;
-        } else {
-            current_frame.copy_to(&mut right_frame)?;
-        }
-
-        let mut combined_frame =
-            Mat::zeros(output_height, output_width, opencv::core::CV_8UC3)?.to_mat()?;
-
         // Create side-by-side frame
-        create_side_by_side_frame(&left_frame, &right_frame, &mut combined_frame)?;
+        create_side_by_side_frame(&current_frame, &mut combined_frame)?;
 
         // Write combined frame to output
         writer.write(&combined_frame)?;
@@ -119,24 +109,21 @@ fn process_video_side_by_side(
 }
 
 fn create_side_by_side_frame(
-    left_frame: &Mat,
-    right_frame: &Mat,
+    current_frame: &Mat,
     output_frame: &mut Mat,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let height = left_frame.rows();
-    let width = left_frame.cols();
+    let height = current_frame.rows();
+    let width = current_frame.cols();
 
     // Define regions of interest for left and right sides
-    let left_roi = Rect::new(0, 0, width, height);
-    let right_roi = Rect::new(width, 0, width, height);
 
-    // Copy left frame to left side of output
-    let mut left_region = Mat::roi_mut(output_frame, left_roi)?;
-    left_frame.copy_to(&mut left_region)?;
-
-    // Copy right frame to right side of output
-    let mut right_region = Mat::roi_mut(output_frame, right_roi)?;
-    right_frame.copy_to(&mut right_region)?;
+    let roi = if is_vim(&current_frame)? {
+        Rect::new(0, 0, width, height)
+    } else {
+        Rect::new(width, 0, width, height)
+    };
+    let mut target_region = Mat::roi_mut(output_frame, roi)?;
+    current_frame.copy_to(&mut target_region)?;
 
     // Add a vertical line separator (optional)
     let separator_color = opencv::core::Scalar::new(255.0, 255.0, 255.0, 0.0); // White line
