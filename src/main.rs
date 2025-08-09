@@ -87,10 +87,6 @@ fn process_video_side_by_side(
 
         frame_count += 1;
 
-        if frame_count % 10 == 0 {
-            dbg!(is_code(&current_frame)?);
-        }
-
         // Create side-by-side frame
         create_side_by_side_frame(&current_frame, &mut combined_frame, &mut last_type)?;
 
@@ -230,7 +226,7 @@ fn create_side_by_side_frame(
 }
 
 fn is_code(frame: &Mat) -> Result<bool, Box<dyn std::error::Error>> {
-    let pixel = frame.at_2d::<opencv::core::Point3_<u8>>(0, 0)?;
+    let pixel = frame.at_2d::<opencv::core::Point3_<u8>>(5, 5)?;
 
     // OpenCV uses BGR format by default
     let b = pixel.x;
@@ -238,6 +234,6 @@ fn is_code(frame: &Mat) -> Result<bool, Box<dyn std::error::Error>> {
     let r = pixel.z;
 
     // dbg!(b, g, r);
-
-    Ok(r.abs_diff(30) <= 5 && g.abs_diff(30) <= 5 && b.abs_diff(27) <= 5)
+// dåligt: 29, 31, 31, bra:52, 52, 52
+    Ok(r.abs_diff(57) <= 3 && g.abs_diff(55) <= 3 && b.abs_diff(51) <= 3)
 }
