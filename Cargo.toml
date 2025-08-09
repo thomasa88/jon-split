@@ -3,7 +3,8 @@ name = "jon-split"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+conv_debug = []
+
 [dependencies]
-#ez-ffmpeg = "0.5.3"
-#ffmpeg-sys-next = "7.1.3"
 opencv = "0.95.1"

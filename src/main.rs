@@ -1,5 +1,5 @@
 use opencv::{
-    core::{Mat, Rect, Size},
+    core::{Mat, Point, Point3_, Rect, Scalar, Size},
     imgproc,
     prelude::*,
     videoio::{
@@ -9,6 +9,32 @@ use opencv::{
 };
 use std::env;
 use std::time::Instant;
+
+const DETECT_PIXEL_X: i32 = 5;
+const DETECT_PIXEL_Y: i32 = 5;
+
+/// Holds a BGR pixel
+struct Pixel<'a>(&'a Point3_<u8>);
+
+impl<'a> Pixel<'a> {
+    fn r(&self) -> u8 {
+        self.0.z
+    }
+
+    fn g(&self) -> u8 {
+        self.0.y
+    }
+
+    fn b(&self) -> u8 {
+        self.0.x
+    }
+}
+
+impl<'a> From<&'a Point3_<u8>> for Pixel<'a> {
+    fn from(value: &'a Point3_<u8>) -> Self {
+        Self(value)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ContentType {
@@ -117,7 +143,8 @@ fn create_side_by_side_frame(
     let height = current_frame.rows();
     let width = current_frame.cols();
 
-    if is_code(current_frame)? {
+    let pixel = get_detect_pixel(current_frame)?;
+    if is_code(&pixel)? {
         if *last_type != ContentType::Code {
             // Squish "other" to the right half, so the content is still visible
             // (but smaller)
@@ -181,7 +208,6 @@ fn create_side_by_side_frame(
 
         *last_type = ContentType::Other;
     };
-    // TODO: Store and squeeze doc side when code is shown
 
     // Grab Jon
     let jon_roi = Rect::new(width - 400, 0, 400, 200);
@@ -189,50 +215,57 @@ fn create_side_by_side_frame(
     let mut jon_out_region = Mat::roi_mut(output_frame, jon_roi)?;
     jon_in_region.copy_to(&mut jon_out_region)?;
 
-    // Add text labels (optional)
-    // let font = imgproc::FONT_HERSHEY_SIMPLEX;
-    // let font_scale = 1.0;
-    // let text_color = opencv::core::Scalar::new(255.0, 255.0, 255.0, 0.0); // White text
-    // let thickness = 2;
+    if cfg!(feature = "conv_debug") {
+        imgproc::rectangle(
+            output_frame,
+            Rect::new(30, 0, 450, 50),
+            Scalar::new(0., 200., 0., 0.),
+            imgproc::FILLED,
+            imgproc::LINE_4,
+            0,
+        )?;
 
-    // Label for left side
-    // imgproc::put_text(
-    //     output_frame,
-    //     "CODE",
-    //     opencv::core::Point::new(10, 30),
-    //     font,
-    //     font_scale,
-    //     text_color,
-    //     thickness,
-    //     imgproc::LINE_8,
-    //     false,
-    // )?;
+        imgproc::rectangle(
+            output_frame,
+            Rect::new(32, 15, 10, 10),
+            Scalar::new(pixel.b() as f64, pixel.g() as f64, pixel.r() as f64, 0.),
+            imgproc::FILLED,
+            imgproc::LINE_4,
+            0,
+        )?;
 
-    // Label for right side
-    // imgproc::put_text(
-    //     output_frame,
-    //     "OTHER",
-    //     opencv::core::Point::new(width + 10, 30),
-    //     font,
-    //     font_scale,
-    //     text_color,
-    //     thickness,
-    //     imgproc::LINE_8,
-    //     false,
-    // )?;
+        let font = imgproc::FONT_HERSHEY_SIMPLEX;
+        let font_scale = 1.0;
+        let text_color = Scalar::new(255.0, 255.0, 255.0, 0.0);
+        let thickness = 2;
+
+        imgproc::put_text(
+            output_frame,
+            &format!("Pixel: bgr=({}, {}, {})", pixel.b(), pixel.g(), pixel.r()),
+            opencv::core::Point::new(50, 30),
+            font,
+            font_scale,
+            text_color,
+            thickness,
+            imgproc::LINE_8,
+            false,
+        )?;
+    }
 
     Ok(())
 }
 
-fn is_code(frame: &Mat) -> Result<bool, Box<dyn std::error::Error>> {
-    let pixel = frame.at_2d::<opencv::core::Point3_<u8>>(5, 5)?;
+fn get_detect_pixel(frame: &Mat) -> Result<Pixel, Box<dyn std::error::Error>> {
+    Ok(frame
+        .at_2d::<Point3_<u8>>(DETECT_PIXEL_Y, DETECT_PIXEL_X)?
+        .into())
+}
 
-    // OpenCV uses BGR format by default
-    let b = pixel.x;
-    let g = pixel.y;
-    let r = pixel.z;
-
-    // dbg!(b, g, r);
-    // dåligt: 29, 31, 31, bra:52, 52, 52
-    Ok(r.abs_diff(57) <= 3 && g.abs_diff(55) <= 3 && b.abs_diff(51) <= 3)
+fn is_code(pixel: &Pixel) -> Result<bool, Box<dyn std::error::Error>> {
+    // Some sampled BGR values:
+    // 55, 54, 56
+    // 54, 53, 55
+    // 54, 57, 57
+    // 52, 55, 53
+    Ok(pixel.b().abs_diff(54) <= 3 && pixel.g().abs_diff(55) <= 3 && pixel.r().abs_diff(55) <= 3)
 }
