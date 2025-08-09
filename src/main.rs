@@ -1,5 +1,5 @@
 use opencv::{
-    core::{Mat, Point, Point3_, Rect, Scalar, Size},
+    core::{Mat, Point3_, Rect, Scalar, Size},
     imgproc,
     prelude::*,
     videoio::{
@@ -10,7 +10,7 @@ use opencv::{
 use std::env;
 use std::time::Instant;
 
-const DETECT_PIXEL_X: i32 = 5;
+const DETECT_PIXEL_X: i32 = 40;
 const DETECT_PIXEL_Y: i32 = 5;
 
 /// Holds a BGR pixel
@@ -215,25 +215,41 @@ fn create_side_by_side_frame(
     let mut jon_out_region = Mat::roi_mut(output_frame, jon_roi)?;
     jon_in_region.copy_to(&mut jon_out_region)?;
 
+
     if cfg!(feature = "conv_debug") {
+        // Background
         imgproc::rectangle(
             output_frame,
-            Rect::new(30, 0, 450, 50),
+            Rect::new(40, 0, 450, 50),
             Scalar::new(0., 200., 0., 0.),
             imgproc::FILLED,
             imgproc::LINE_4,
             0,
         )?;
 
+        // Color of sampled pixel
         imgproc::rectangle(
             output_frame,
-            Rect::new(32, 15, 10, 10),
+            Rect::new(42, 15, 10, 10),
             Scalar::new(pixel.b() as f64, pixel.g() as f64, pixel.r() as f64, 0.),
             imgproc::FILLED,
             imgproc::LINE_4,
             0,
         )?;
 
+        // TODO: Put rectangle around the sampled pixel matching the transformed output
+        // current_frame.copy_to(output_frame)?;
+        // Highlight sampled pixel
+        imgproc::rectangle(
+            output_frame,
+            Rect::new(DETECT_PIXEL_X - 2, DETECT_PIXEL_Y - 2, 5, 5),
+            Scalar::new(0., 255., 0., 0.),
+            1,
+            imgproc::LINE_4,
+            0,
+        )?;
+
+        // Value of sampled pixel
         let font = imgproc::FONT_HERSHEY_SIMPLEX;
         let font_scale = 1.0;
         let text_color = Scalar::new(255.0, 255.0, 255.0, 0.0);
@@ -242,7 +258,7 @@ fn create_side_by_side_frame(
         imgproc::put_text(
             output_frame,
             &format!("Pixel: bgr=({}, {}, {})", pixel.b(), pixel.g(), pixel.r()),
-            opencv::core::Point::new(50, 30),
+            opencv::core::Point::new(60, 30),
             font,
             font_scale,
             text_color,
@@ -267,5 +283,6 @@ fn is_code(pixel: &Pixel) -> Result<bool, Box<dyn std::error::Error>> {
     // 54, 53, 55
     // 54, 57, 57
     // 52, 55, 53
-    Ok(pixel.b().abs_diff(54) <= 3 && pixel.g().abs_diff(55) <= 3 && pixel.r().abs_diff(55) <= 3)
+    // 57, 55, 60
+    Ok(pixel.b().abs_diff(54) <= 3 && pixel.g().abs_diff(55) <= 3 && pixel.r().abs_diff(55) <= 5)
 }
