@@ -49,7 +49,7 @@ fn process_video_side_by_side(
     println!("Output video: {output_width}x{output_height} (side-by-side)");
 
     // Create output video writer
-    let fourcc = VideoWriter::fourcc('m', 'p', '4', 'v')?;
+    let fourcc = VideoWriter::fourcc('H', '2', '6', '4')?;
     let mut writer = VideoWriter::new(
         output_path,
         fourcc,
