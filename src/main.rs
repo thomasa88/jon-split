@@ -8,6 +8,7 @@ use opencv::{
     },
 };
 use std::env;
+use std::time::Instant;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ContentType {
@@ -35,14 +36,11 @@ fn process_video_side_by_side(
     input_path: &str,
     output_path: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    // Open input video
     let mut cap = VideoCapture::from_file(input_path, opencv::videoio::CAP_ANY)?;
-
     if !cap.is_opened()? {
         return Err("Could not open input video".into());
     }
 
-    // Get video properties
     let fps = cap.get(CAP_PROP_FPS)?;
     let original_width = cap.get(CAP_PROP_FRAME_WIDTH)? as i32;
     let original_height = cap.get(CAP_PROP_FRAME_HEIGHT)? as i32;
@@ -77,8 +75,8 @@ fn process_video_side_by_side(
 
     println!("Processing frames...");
 
+    let start = Instant::now();
     loop {
-        // Read next frame
         let success = cap.read(&mut current_frame)?;
 
         if !success || current_frame.empty() {
@@ -87,19 +85,18 @@ fn process_video_side_by_side(
 
         frame_count += 1;
 
-        // Create side-by-side frame
         create_side_by_side_frame(&current_frame, &mut combined_frame, &mut last_type)?;
 
-        // Write combined frame to output
         writer.write(&combined_frame)?;
 
-        // Progress indicator
         if frame_count % 100 == 0 {
-            println!("Processed {frame_count} frames");
+            println!(
+                "Processed {frame_count} frames. {:.2} frames/sec.",
+                frame_count as f64 / (Instant::now() - start).as_secs_f64()
+            );
         }
     }
 
-    // Release resources
     cap.release()?;
     writer.release()?;
 
@@ -234,6 +231,6 @@ fn is_code(frame: &Mat) -> Result<bool, Box<dyn std::error::Error>> {
     let r = pixel.z;
 
     // dbg!(b, g, r);
-// dåligt: 29, 31, 31, bra:52, 52, 52
+    // dåligt: 29, 31, 31, bra:52, 52, 52
     Ok(r.abs_diff(57) <= 3 && g.abs_diff(55) <= 3 && b.abs_diff(51) <= 3)
 }
