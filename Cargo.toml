@@ -3,8 +3,6 @@ name = "jon-split"
 version = "0.1.0"
 edition = "2024"
 
-[features]
-conv_debug = []
-
 [dependencies]
+clap = { version = "4.5.43", features = ["derive"] }
 opencv = "0.95.1"

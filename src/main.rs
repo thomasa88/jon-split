@@ -1,3 +1,4 @@
+use clap::Parser;
 use opencv::{
     core::{Mat, Point3_, Rect, Scalar, Size},
     imgproc,
@@ -7,7 +8,6 @@ use opencv::{
         VideoCapture, VideoWriter,
     },
 };
-use std::env;
 use std::time::Instant;
 
 const DETECT_PIXEL_X: i32 = 40;
@@ -36,6 +36,14 @@ impl<'a> From<&'a Point3_<u8>> for Pixel<'a> {
     }
 }
 
+#[derive(Debug, Parser)]
+struct Args {
+    input: String,
+    output: String,
+    #[clap(long)]
+    debug: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ContentType {
     Code,
@@ -43,17 +51,8 @@ enum ContentType {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<String> = env::args().collect();
-
-    if args.len() != 3 {
-        println!("Usage: {} <input_video> <output_video>", args[0]);
-        return Ok(());
-    }
-
-    let input_path = &args[1];
-    let output_path = &args[2];
-
-    process_video_side_by_side(input_path, output_path)?;
+    let args = Args::parse();
+    process_video_side_by_side(&args.input, &args.output, args.debug)?;
 
     Ok(())
 }
@@ -61,6 +60,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn process_video_side_by_side(
     input_path: &str,
     output_path: &str,
+    debug: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut cap = VideoCapture::from_file(input_path, opencv::videoio::CAP_ANY)?;
     if !cap.is_opened()? {
@@ -111,7 +111,7 @@ fn process_video_side_by_side(
 
         frame_count += 1;
 
-        create_side_by_side_frame(&current_frame, &mut combined_frame, &mut last_type)?;
+        create_side_by_side_frame(&current_frame, &mut combined_frame, &mut last_type, debug)?;
 
         writer.write(&combined_frame)?;
 
@@ -139,6 +139,7 @@ fn create_side_by_side_frame(
     current_frame: &Mat,
     output_frame: &mut Mat,
     last_type: &mut ContentType,
+    debug: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let height = current_frame.rows();
     let width = current_frame.cols();
@@ -215,8 +216,7 @@ fn create_side_by_side_frame(
     let mut jon_out_region = Mat::roi_mut(output_frame, jon_roi)?;
     jon_in_region.copy_to(&mut jon_out_region)?;
 
-
-    if cfg!(feature = "conv_debug") {
+    if debug {
         // Background
         imgproc::rectangle(
             output_frame,

@@ -10,7 +10,7 @@ Converting video:
 
     cargo run -- test_input_5s.mkv output.mkv
 
-Add `--feature conv_debug` to `run` to overlay debug info on the outputted video.
+Add `--debug` to `run` to render a video with debug info.
 
 Restoring audio:
 
