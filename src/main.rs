@@ -10,8 +10,11 @@ use opencv::{
 };
 use std::{cmp::max, time::Instant};
 
+// Values given for HD scaling. 1920x1080
 const DETECT_PIXEL_X: i32 = 40;
 const DETECT_PIXEL_Y: i32 = 6;
+const JOHN_W: i32 = 350;
+const JOHN_H: i32 = 200;
 
 /// Divide the number of frames by the given value in debug mode, to speed up
 /// conversion
@@ -228,7 +231,7 @@ fn create_side_by_side_frame(
         };
 
         // Grab Jon
-        let jon_roi = Rect::new(width - 400, 0, 400, 200);
+        let jon_roi = Rect::new(width - JOHN_W, 0, JOHN_H, 200);
         let jon_in_region = Mat::roi(current_frame, jon_roi)?;
         let mut jon_out_region = Mat::roi_mut(output_frame, jon_roi)?;
         jon_in_region.copy_to(&mut jon_out_region)?;
@@ -317,6 +320,16 @@ fn create_side_by_side_frame(
             thickness,
             imgproc::LINE_8,
             false,
+        )?;
+
+        // Mark Jon picture
+        imgproc::rectangle(
+            output_frame,
+            Rect::new(width - JOHN_W, 0, JOHN_W, JOHN_H),
+            Scalar::new(0., 0., 255.0, 0.),
+            1,
+            imgproc::LINE_4,
+            0,
         )?;
     }
 
