@@ -10,11 +10,11 @@ use opencv::{
 };
 use std::{cmp::max, time::Instant};
 
-// Values given for HD scaling. 1920x1080
-const DETECT_PIXEL_X: i32 = 40;
-const DETECT_PIXEL_Y: i32 = 6;
-const JOHN_W: i32 = 350;
-const JOHN_H: i32 = 200;
+// Given as part of screen size
+const DETECT_PIXEL_X: f64 = 40.0 / 1920.;
+const DETECT_PIXEL_Y: f64 = 5. / 1080.;
+const JON_W: f64 = 350. / 1920.;
+const JON_H: f64 = 200. / 1080.;
 
 /// Divide the number of frames by the given value in debug mode, to speed up
 /// conversion
@@ -164,6 +164,8 @@ fn create_side_by_side_frame(
     let width = current_frame.cols();
 
     let pixel = get_detect_pixel(current_frame)?;
+    let jon_w = (JON_W * width as f64) as i32;
+    let jon_h = (JON_H * height as f64) as i32;
     if !debug {
         if is_code(&pixel)? {
             if *last_type != ContentType::Code {
@@ -231,7 +233,7 @@ fn create_side_by_side_frame(
         };
 
         // Grab Jon
-        let jon_roi = Rect::new(width - JOHN_W, 0, JOHN_H, 200);
+        let jon_roi = Rect::new(width - jon_w, 0, jon_w, jon_h);
         let jon_in_region = Mat::roi(current_frame, jon_roi)?;
         let mut jon_out_region = Mat::roi_mut(output_frame, jon_roi)?;
         jon_in_region.copy_to(&mut jon_out_region)?;
@@ -239,10 +241,12 @@ fn create_side_by_side_frame(
         // Changing from copy_to() to swap() made frame rate go from 97/sec to 103/sec.
         std::mem::swap(current_frame, output_frame);
 
+        let pixel_x = (DETECT_PIXEL_X * width as f64) as i32;
+        let pixel_y = (DETECT_PIXEL_Y * height as f64) as i32;
         // Highlight sampled pixel
         imgproc::rectangle(
             output_frame,
-            Rect::new(DETECT_PIXEL_X - 2, DETECT_PIXEL_Y - 2, 5, 5),
+            Rect::new(pixel_x - 2, pixel_y - 2, 5, 5),
             Scalar::new(0., 255., 0., 0.),
             1,
             imgproc::LINE_4,
@@ -250,8 +254,8 @@ fn create_side_by_side_frame(
         )?;
 
         let pixel_area = Rect::new(
-            max(0, DETECT_PIXEL_X - 5),
-            max(0, DETECT_PIXEL_Y - 5),
+            max(0, pixel_x - 5),
+            max(0, pixel_y - 5),
             10,
             10,
         );
@@ -266,7 +270,7 @@ fn create_side_by_side_frame(
             imgproc::INTER_LINEAR,
         )?;
 
-        let mut zoom_pixel_dest = Mat::roi_mut(output_frame, Rect::new(0, 0, 200, 100))?;
+        let mut zoom_pixel_dest = Mat::roi_mut(output_frame, Rect::new(100, 0, 100, 100))?;
         zoom_pixel.copy_to(&mut zoom_pixel_dest)?;
 
         // Information box
@@ -325,7 +329,7 @@ fn create_side_by_side_frame(
         // Mark Jon picture
         imgproc::rectangle(
             output_frame,
-            Rect::new(width - JOHN_W, 0, JOHN_W, JOHN_H),
+            Rect::new(width - jon_w, 0, jon_w, jon_h),
             Scalar::new(0., 0., 255.0, 0.),
             1,
             imgproc::LINE_4,
@@ -337,9 +341,10 @@ fn create_side_by_side_frame(
 }
 
 fn get_detect_pixel(frame: &Mat) -> Result<Pixel, Box<dyn std::error::Error>> {
-    Ok(Pixel(
-        *frame.at_2d::<Point3_<u8>>(DETECT_PIXEL_Y, DETECT_PIXEL_X)?,
-    ))
+    Ok(Pixel(*frame.at_2d::<Point3_<u8>>(
+        (DETECT_PIXEL_Y * frame.rows() as f64) as i32,
+        (DETECT_PIXEL_X * frame.cols() as f64) as i32,
+    )?))
 }
 
 fn is_code(pixel: &Pixel) -> Result<bool, Box<dyn std::error::Error>> {
