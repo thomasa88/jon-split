@@ -8,10 +8,14 @@ use opencv::{
         VideoCapture, VideoWriter,
     },
 };
-use std::time::Instant;
+use std::{cmp::max, time::Instant};
 
 const DETECT_PIXEL_X: i32 = 40;
 const DETECT_PIXEL_Y: i32 = 5;
+
+/// Divide the number of frames by the given value in debug mode, to speed up
+/// conversion
+const DEBUG_FRAME_DIV: u32 = 10;
 
 /// Holds a BGR pixel
 struct Pixel(Point3_<u8>);
@@ -67,24 +71,26 @@ fn process_video_side_by_side(
         return Err("Could not open input video".into());
     }
 
-    let fps = cap.get(CAP_PROP_FPS)?;
-    let original_width = cap.get(CAP_PROP_FRAME_WIDTH)? as i32;
-    let original_height = cap.get(CAP_PROP_FRAME_HEIGHT)? as i32;
+    let input_fps = cap.get(CAP_PROP_FPS)?;
+    let width = cap.get(CAP_PROP_FRAME_WIDTH)? as i32;
+    let height = cap.get(CAP_PROP_FRAME_HEIGHT)? as i32;
     let total_frames = cap.get(CAP_PROP_FRAME_COUNT)? as i32;
 
-    let output_width = original_width;
-    let output_height = original_height;
+    println!("Input video: {width}x{height}, {input_fps} FPS, {total_frames} frames");
+    println!("Output video: {width}x{height} (side-by-side)");
 
-    println!("Input video: {original_width}x{original_height}, {fps} FPS, {total_frames} frames");
-    println!("Output video: {output_width}x{output_height} (side-by-side)");
+    let output_fps = if !debug {
+        input_fps
+    } else {
+        input_fps / DEBUG_FRAME_DIV as f64
+    };
 
-    // Create output video writer
     let fourcc = VideoWriter::fourcc('H', '2', '6', '4')?;
     let mut writer = VideoWriter::new(
         output_path,
         fourcc,
-        fps,
-        Size::new(output_width, output_height),
+        output_fps,
+        Size::new(width, height),
         true,
     )?;
 
@@ -93,23 +99,27 @@ fn process_video_side_by_side(
     }
 
     let mut current_frame = Mat::default();
-    let mut combined_frame =
-        Mat::zeros(output_height, output_width, opencv::core::CV_8UC3)?.to_mat()?;
+    let mut combined_frame = Mat::zeros(height, width, opencv::core::CV_8UC3)?.to_mat()?;
 
     let mut frame_count = 0;
     let mut last_type = ContentType::Other;
 
     println!("Processing frames...");
 
-    let start = Instant::now();
+    let mut last_time = Instant::now();
+    let frames_per_print = 100;
     loop {
+        frame_count += 1;
+
+        if debug && frame_count % DEBUG_FRAME_DIV != 0 {
+            cap.grab()?;
+            continue;
+        }
         let success = cap.read(&mut current_frame)?;
 
         if !success || current_frame.empty() {
             break;
         }
-
-        frame_count += 1;
 
         create_side_by_side_frame(
             &mut current_frame,
@@ -120,13 +130,14 @@ fn process_video_side_by_side(
 
         writer.write(&combined_frame)?;
 
-        if frame_count % 100 == 0 {
+        if frame_count % frames_per_print == 0 {
             println!(
                 "Processed {frame_count}/{total_frames} frames = {:.0} seconds ({:.1} %). {:.2} frames/sec.",
-                frame_count as f64 / fps,
+                frame_count as f64 / input_fps,
                 (frame_count as f64 / total_frames as f64) * 100.,
-                frame_count as f64 / (Instant::now() - start).as_secs_f64()
+                frames_per_print as f64 / (Instant::now() - last_time).as_secs_f64()
             );
+            last_time = Instant::now();
         }
     }
 
