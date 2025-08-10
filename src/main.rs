@@ -11,7 +11,7 @@ use opencv::{
 use std::{cmp::max, time::Instant};
 
 const DETECT_PIXEL_X: i32 = 40;
-const DETECT_PIXEL_Y: i32 = 5;
+const DETECT_PIXEL_Y: i32 = 6;
 
 /// Divide the number of frames by the given value in debug mode, to speed up
 /// conversion
@@ -336,5 +336,6 @@ fn is_code(pixel: &Pixel) -> Result<bool, Box<dyn std::error::Error>> {
     // 54, 57, 57
     // 52, 55, 53
     // 57, 55, 60
-    Ok(pixel.b().abs_diff(54) <= 3 && pixel.g().abs_diff(55) <= 3 && pixel.r().abs_diff(55) <= 5)
+    // 50, 53, 58
+    Ok(pixel.b().abs_diff(54) <= 5 && pixel.g().abs_diff(55) <= 5 && pixel.r().abs_diff(55) <= 5)
 }
