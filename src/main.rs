@@ -337,5 +337,6 @@ fn is_code(pixel: &Pixel) -> Result<bool, Box<dyn std::error::Error>> {
     // 52, 55, 53
     // 57, 55, 60
     // 50, 53, 58
-    Ok(pixel.b().abs_diff(54) <= 5 && pixel.g().abs_diff(55) <= 5 && pixel.r().abs_diff(55) <= 5)
+    // 54, 54, 61
+    Ok(pixel.b().abs_diff(54) <= 5 && pixel.g().abs_diff(55) <= 5 && pixel.r().abs_diff(55) <= 6)
 }
