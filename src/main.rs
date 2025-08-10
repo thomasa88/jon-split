@@ -14,9 +14,9 @@ const DETECT_PIXEL_X: i32 = 40;
 const DETECT_PIXEL_Y: i32 = 5;
 
 /// Holds a BGR pixel
-struct Pixel<'a>(&'a Point3_<u8>);
+struct Pixel(Point3_<u8>);
 
-impl<'a> Pixel<'a> {
+impl Pixel {
     fn r(&self) -> u8 {
         self.0.z
     }
@@ -30,8 +30,8 @@ impl<'a> Pixel<'a> {
     }
 }
 
-impl<'a> From<&'a Point3_<u8>> for Pixel<'a> {
-    fn from(value: &'a Point3_<u8>) -> Self {
+impl From<Point3_<u8>> for Pixel {
+    fn from(value: Point3_<u8>) -> Self {
         Self(value)
     }
 }
@@ -111,7 +111,12 @@ fn process_video_side_by_side(
 
         frame_count += 1;
 
-        create_side_by_side_frame(&current_frame, &mut combined_frame, &mut last_type, debug)?;
+        create_side_by_side_frame(
+            &mut current_frame,
+            &mut combined_frame,
+            &mut last_type,
+            debug,
+        )?;
 
         writer.write(&combined_frame)?;
 
@@ -136,7 +141,7 @@ fn process_video_side_by_side(
 }
 
 fn create_side_by_side_frame(
-    current_frame: &Mat,
+    current_frame: &mut Mat,
     output_frame: &mut Mat,
     last_type: &mut ContentType,
     debug: bool,
@@ -145,83 +150,123 @@ fn create_side_by_side_frame(
     let width = current_frame.cols();
 
     let pixel = get_detect_pixel(current_frame)?;
-    if is_code(&pixel)? {
-        if *last_type != ContentType::Code {
-            // Squish "other" to the right half, so the content is still visible
-            // (but smaller)
-            println!("Squish doc right");
-            let prev_doc_roi = Rect::new(width * 33 / 100, 0, width * 67 / 100, height);
-            let prev_doc = Mat::roi(output_frame, prev_doc_roi)?;
+    if !debug {
+        if is_code(&pixel)? {
+            if *last_type != ContentType::Code {
+                // Squish "other" to the right half, so the content is still visible
+                // (but smaller)
+                println!("Squish doc right");
+                let prev_doc_roi = Rect::new(width * 33 / 100, 0, width * 67 / 100, height);
+                let prev_doc = Mat::roi(output_frame, prev_doc_roi)?;
 
-            let mut squished_doc = Mat::default();
+                let mut squished_doc = Mat::default();
+                imgproc::resize(
+                    &prev_doc,
+                    &mut squished_doc,
+                    Size::new(width / 2, height),
+                    0.0,
+                    0.0,
+                    imgproc::INTER_LINEAR,
+                )?;
+
+                let mut right_half =
+                    Mat::roi_mut(output_frame, Rect::new(width / 2, 0, width / 2, height))?;
+                squished_doc.copy_to(&mut right_half)?;
+
+                *last_type = ContentType::Code;
+            }
+
+            let source_roi = Rect::new(0, 0, (width * 67) / 100, height);
+            let target_roi = Rect::new(0, 0, width / 2, height);
+            let code_cropped = Mat::roi(current_frame, source_roi)?;
+
+            let mut code_scaled = Mat::default();
             imgproc::resize(
-                &prev_doc,
-                &mut squished_doc,
+                &code_cropped,
+                &mut code_scaled,
                 Size::new(width / 2, height),
                 0.0,
                 0.0,
                 imgproc::INTER_LINEAR,
             )?;
 
-            let mut right_half =
-                Mat::roi_mut(output_frame, Rect::new(width / 2, 0, width / 2, height))?;
-            squished_doc.copy_to(&mut right_half)?;
+            let mut target_region = Mat::roi_mut(output_frame, target_roi)?;
+            code_scaled.copy_to(&mut target_region)?;
+        } else {
+            // The right-most part of "other" usually does not contain any information
+            let source_roi = Rect::new(0, 0, width * 75 / 100, height);
+            // Let the frame stretch in a bit onto the code, as the text otherwise gets
+            // very small
+            let target_roi = Rect::new(width * 33 / 100, 0, width * 67 / 100, height);
+            let other_cropped = Mat::roi(current_frame, source_roi)?;
 
-            *last_type = ContentType::Code;
-        }
+            let mut other_scaled = Mat::default();
+            imgproc::resize(
+                &other_cropped,
+                &mut other_scaled,
+                Size::new(width * 67 / 100, height),
+                0.0,
+                0.0,
+                imgproc::INTER_LINEAR,
+            )?;
 
-        let source_roi = Rect::new(0, 0, (width * 67) / 100, height);
-        let target_roi = Rect::new(0, 0, width / 2, height);
-        let code_cropped = Mat::roi(current_frame, source_roi)?;
+            let mut target_region = Mat::roi_mut(output_frame, target_roi)?;
+            other_scaled.copy_to(&mut target_region)?;
 
-        let mut code_scaled = Mat::default();
-        imgproc::resize(
-            &code_cropped,
-            &mut code_scaled,
-            Size::new(width / 2, height),
-            0.0,
-            0.0,
-            imgproc::INTER_LINEAR,
-        )?;
+            *last_type = ContentType::Other;
+        };
 
-        let mut target_region = Mat::roi_mut(output_frame, target_roi)?;
-        code_scaled.copy_to(&mut target_region)?;
+        // Grab Jon
+        let jon_roi = Rect::new(width - 400, 0, 400, 200);
+        let jon_in_region = Mat::roi(current_frame, jon_roi)?;
+        let mut jon_out_region = Mat::roi_mut(output_frame, jon_roi)?;
+        jon_in_region.copy_to(&mut jon_out_region)?;
     } else {
-        // The right-most part of "other" usually does not contain any information
-        let source_roi = Rect::new(0, 0, width * 75 / 100, height);
-        // Let the frame stretch in a bit onto the code, as the text otherwise gets
-        // very small
-        let target_roi = Rect::new(width * 33 / 100, 0, width * 67 / 100, height);
-        let other_cropped = Mat::roi(current_frame, source_roi)?;
+        // Changing from copy_to() to swap() made frame rate go from 97/sec to 103/sec.
+        std::mem::swap(current_frame, output_frame);
 
-        let mut other_scaled = Mat::default();
+        // Highlight sampled pixel
+        imgproc::rectangle(
+            output_frame,
+            Rect::new(DETECT_PIXEL_X - 2, DETECT_PIXEL_Y - 2, 5, 5),
+            Scalar::new(0., 255., 0., 0.),
+            1,
+            imgproc::LINE_4,
+            0,
+        )?;
+
+        let pixel_area = Rect::new(
+            max(0, DETECT_PIXEL_X - 5),
+            max(0, DETECT_PIXEL_Y - 5),
+            10,
+            10,
+        );
+        let pixel_region = Mat::roi(output_frame, pixel_area)?;
+        let mut zoom_pixel = Mat::default();
         imgproc::resize(
-            &other_cropped,
-            &mut other_scaled,
-            Size::new(width * 67 / 100, height),
-            0.0,
-            0.0,
+            &pixel_region,
+            &mut zoom_pixel,
+            Size::new(100, 100),
+            0.,
+            0.,
             imgproc::INTER_LINEAR,
         )?;
 
-        let mut target_region = Mat::roi_mut(output_frame, target_roi)?;
-        other_scaled.copy_to(&mut target_region)?;
+        let mut zoom_pixel_dest = Mat::roi_mut(output_frame, Rect::new(0, 0, 200, 100))?;
+        zoom_pixel.copy_to(&mut zoom_pixel_dest)?;
 
-        *last_type = ContentType::Other;
-    };
+        // Information box
+        let info_box_area = Rect::new(200, 0, 500, 100);
 
-    // Grab Jon
-    let jon_roi = Rect::new(width - 400, 0, 400, 200);
-    let jon_in_region = Mat::roi(current_frame, jon_roi)?;
-    let mut jon_out_region = Mat::roi_mut(output_frame, jon_roi)?;
-    jon_in_region.copy_to(&mut jon_out_region)?;
-
-    if debug {
         // Background
         imgproc::rectangle(
             output_frame,
-            Rect::new(40, 0, 450, 50),
-            Scalar::new(0., 200., 0., 0.),
+            info_box_area,
+            if is_code(&pixel)? {
+                Scalar::new(200., 0., 0., 0.)
+            } else {
+                Scalar::new(0., 0., 200., 0.)
+            },
             imgproc::FILLED,
             imgproc::LINE_4,
             0,
@@ -230,21 +275,14 @@ fn create_side_by_side_frame(
         // Color of sampled pixel
         imgproc::rectangle(
             output_frame,
-            Rect::new(42, 15, 10, 10),
+            Rect::new(
+                info_box_area.x + 10,
+                info_box_area.y + (info_box_area.height - 10) / 2,
+                10,
+                10,
+            ),
             Scalar::new(pixel.b() as f64, pixel.g() as f64, pixel.r() as f64, 0.),
             imgproc::FILLED,
-            imgproc::LINE_4,
-            0,
-        )?;
-
-        // TODO: Put rectangle around the sampled pixel matching the transformed output
-        // current_frame.copy_to(output_frame)?;
-        // Highlight sampled pixel
-        imgproc::rectangle(
-            output_frame,
-            Rect::new(DETECT_PIXEL_X - 2, DETECT_PIXEL_Y - 2, 5, 5),
-            Scalar::new(0., 255., 0., 0.),
-            1,
             imgproc::LINE_4,
             0,
         )?;
@@ -258,7 +296,10 @@ fn create_side_by_side_frame(
         imgproc::put_text(
             output_frame,
             &format!("Pixel: bgr=({}, {}, {})", pixel.b(), pixel.g(), pixel.r()),
-            opencv::core::Point::new(60, 30),
+            opencv::core::Point::new(
+                info_box_area.x + 30,
+                info_box_area.y + info_box_area.height / 2,
+            ),
             font,
             font_scale,
             text_color,
@@ -272,9 +313,9 @@ fn create_side_by_side_frame(
 }
 
 fn get_detect_pixel(frame: &Mat) -> Result<Pixel, Box<dyn std::error::Error>> {
-    Ok(frame
-        .at_2d::<Point3_<u8>>(DETECT_PIXEL_Y, DETECT_PIXEL_X)?
-        .into())
+    Ok(Pixel(
+        *frame.at_2d::<Point3_<u8>>(DETECT_PIXEL_Y, DETECT_PIXEL_X)?,
+    ))
 }
 
 fn is_code(pixel: &Pixel) -> Result<bool, Box<dyn std::error::Error>> {
